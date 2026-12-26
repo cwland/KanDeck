@@ -1,6 +1,11 @@
 /**
- * KanDeck MCP server — lets Claude (and other MCP clients) read and manage
- * boards, cards and the Inbox. See README → "MCP server for Claude".
+ * KanDeck MCP server — lets any app that speaks the Model Context Protocol
+ * (an AI assistant, an automation) read and manage boards, cards and the
+ * Inbox. See README → "MCP server".
+ *
+ * On/off and what connected apps may do are set in App settings → MCP server
+ * (src/mcp/settings.js). Off by default. Tools an app isn't allowed to use
+ * aren't offered, and each call is checked again before it runs.
  *
  * It listens on its OWN port (MCP_PORT, default 8081) and serves only
  * POST /mcp and GET /health, so that one port can be published to the
@@ -21,12 +26,13 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import config from '../config.js';
 import { isValidApiKey } from '../auth.js';
+import { getMcpSettings, mcpHardOff } from './settings.js';
 
-const OFF = ['false', 'no', '0', 'off'];
 export const DEFAULT_MCP_PORT = 8081;
 
+/** Whether the MCP port is opened at all (MCP_ENABLED=false keeps it closed) and which port. */
 export function mcpListen(env = process.env) {
-  const enabled = !OFF.includes(String(env.MCP_ENABLED ?? 'true').trim().toLowerCase());
+  const enabled = !mcpHardOff();
   const raw = String(env.MCP_PORT ?? '').trim();
   const port = raw ? Number(raw) : DEFAULT_MCP_PORT;
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`MCP_PORT must be a port number (1-65535), not "${raw}"`);
@@ -145,32 +151,49 @@ const link = z.string().max(2000).describe('A link (URL) or email address to att
 const ok = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data, null, 1) }] });
 const fail = (err) => ({ content: [{ type: 'text', text: `Error: ${err.message || err}` }], isError: true });
 
-/** One MCP server bound to the caller's key. */
-function buildServer(key) {
+class NotAllowed extends Error {}
+const PERM_LABEL = {
+  readBoards: 'read boards', readCards: 'read cards', readInbox: 'read the Inbox', readTags: 'read tags & categories',
+  search: 'search', addCards: 'add cards', editCards: 'edit cards', moveCards: 'move cards', completeCards: 'mark cards done',
+  archiveCards: 'archive cards', editTags: 'add & remove tags', fileInbox: 'file & edit Inbox items',
+  deleteCards: 'delete cards', deleteInbox: 'delete Inbox items', deleteTags: 'delete tags',
+};
+
+/** One MCP server bound to the caller's key and the current permissions. */
+function buildServer(key, perms) {
+  const can = (id) => !!perms[id];
+  const need = (...ids) => { for (const id of ids) if (!can(id)) throw new NotAllowed(`Not allowed: "${PERM_LABEL[id] || id}" is turned off in KanDeck (App settings → MCP server).`); };
+  const deleting = can('deleteCards') || can('deleteInbox') || can('deleteTags');
   const server = new McpServer({ name: 'kandeck', version: config.version || '0' }, {
     instructions:
-      'KanDeck is Cory\'s self-hosted Kanban app. Boards have lanes (columns); the LAST lane of every board is its done lane. ' +
+      'KanDeck is a self-hosted Kanban app. Boards have lanes (columns); the LAST lane of every board is its done lane. ' +
       'New tasks with no board go to the Inbox, unless a tag matches a board\'s routing tag. ' +
       'Use query_tasks to find open/overdue/due-today work across boards, get_board for one board\'s lanes and cards. ' +
-      'Dates are YYYY-MM-DD in the server\'s time zone. Nothing here deletes; archive a card with update_task (archived: true) instead.',
+      'Dates are YYYY-MM-DD in the server\'s time zone. Only the tools listed are allowed by the owner. ' +
+      (deleting ? 'Deleting is permanent: confirm with the user before you delete anything. ' : 'Nothing here deletes; archive a card with update_task (archived: true) if that is allowed. '),
   });
-  const tool = (name, title, description, input, run, annotations = {}) =>
+  /** Register a tool only if every permission in `perm` is on; `run` re-checks via need(). */
+  const tool = (name, perm, title, description, input, run, annotations = {}) => {
+    if (![].concat(perm).every(can)) return;
     server.registerTool(name, { title, description, inputSchema: input, annotations: { title, ...annotations } }, async (args) => {
-      try { return ok(await run(args || {})); } catch (e) { return fail(e); }
+      try { need(...[].concat(perm)); return ok(await run(args || {})); } catch (e) { return fail(e); }
     });
+  };
   const READ = { readOnlyHint: true, openWorldHint: false };
   const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+  const DESTROY = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
 
   // ---- read ----
-  tool('list_boards', 'List boards',
+  tool('list_boards', 'readBoards', 'List boards',
     'Every active board with its id, open/total card counts and routing tags.', {},
     async () => (await listBoards(key)).map((b) => ({
       id: b.id, name: b.name, description: b.description || undefined,
-      openCards: b.openCount, totalCards: b.cardCount, routingTags: b.routeTags || [],
+      openCards: b.openCount, totalCards: b.cardCount, routingTags: can('readTags') ? (b.routeTags || []) : undefined,
     })), READ);
 
-  tool('get_board', 'Read a board',
-    'One board\'s lanes in order (the last is the done lane) with their cards. Archived cards are left out; done cards only when include_done is true.',
+  tool('get_board', 'readBoards', 'Read a board',
+    can('readCards') ? 'One board\'s lanes in order (the last is the done lane) with their cards. Archived cards are left out; done cards only when include_done is true.'
+      : 'One board\'s lanes in order (the last is the done lane) with card counts. (Reading cards is turned off.)',
     { board: boardRef, include_done: z.boolean().optional().describe('Also list cards in the done lane (default false)') },
     async ({ board, include_done }) => {
       const b = await callApi(key, 'GET', `/boards/${encodeURIComponent((await resolveBoard(key, board)).id)}`);
@@ -182,13 +205,13 @@ function buildServer(key) {
           const isDone = i === last;
           return {
             id: c.id, name: c.name, isDoneLane: isDone, cardCount: cards.length,
-            cards: isDone && !include_done ? undefined : cards.map(slimCard),
+            cards: !can('readCards') || (isDone && !include_done) ? undefined : cards.map(slimCard),
           };
         }),
       };
     }, READ);
 
-  tool('query_tasks', 'Find tasks',
+  tool('query_tasks', 'readCards', 'Find tasks',
     'Cards across all boards, filtered on the server. Open tasks are sorted by due date (soonest first). Good for "what\'s due today", "what\'s overdue", "what did I finish this week".',
     {
       due: z.enum(['any', 'today', 'tomorrow', 'week', 'overdue', 'none']).optional().describe('today, tomorrow, week (next 7 days), overdue, none (no due date) or any (default)'),
@@ -203,22 +226,25 @@ function buildServer(key) {
       due: a.due, status: a.status, board: a.board, priority: a.priority, q: a.q, completedWithin: a.completed_within, limit: a.limit,
     } }), READ);
 
-  tool('search_cards', 'Search cards', 'Search every board\'s cards by text (title, description, tags).',
+  tool('search_cards', ['search', 'readCards'], 'Search cards', 'Search every board\'s cards by text (title, description, tags).',
     { q: z.string().min(1).describe('What to search for') },
     async ({ q }) => callApi(key, 'GET', '/search', { query: { q } }), READ);
 
-  tool('list_inbox', 'Read the Inbox', 'Items waiting in the Inbox (not yet filed onto a board).', {},
+  tool('list_inbox', 'readInbox', 'Read the Inbox', 'Items waiting in the Inbox (not yet filed onto a board).', {},
     async () => ((await callApi(key, 'GET', '/inbox')).items || []).map((i) => ({
       id: i.id, subject: i.subject, description: i.description || undefined, dueDate: i.dueDate || null,
       alarm: i.alarm || null, priority: i.priority || 'none', tags: i.tags || [], link: i.email || null,
       source: i.source || null, createdAt: i.createdAt || null,
     })), READ);
 
-  tool('list_categories', 'List categories', 'The priority categories cards can have (id and name), e.g. urgent, high, medium, low, none.', {},
+  tool('list_categories', 'readTags', 'List categories', 'The priority categories cards can have (id and name), e.g. urgent, high, medium, low, none.', {},
     async () => ((await callApi(key, 'GET', '/settings')).priorities || []).map((p) => ({ id: p.id, name: p.name })), READ);
 
+  tool('list_tags', 'readTags', 'List tags', 'Every tag in use on cards and Inbox items, with how many use it.', {},
+    async () => (await tagUsage(key)).map(({ tag, cards, inbox }) => ({ tag, cards: cards.length, inboxItems: inbox.length })), READ);
+
   // ---- write ----
-  tool('add_task', 'Add a task',
+  tool('add_task', 'addCards', 'Add a task',
     'Create a card. With a board it goes to that board (first lane, or the lane given). Without one it goes to the board whose routing tag matches its tags, otherwise to the Inbox.',
     {
       subject: z.string().min(1).max(300).describe('The card title'),
@@ -230,7 +256,7 @@ function buildServer(key) {
     async (a) => {
       const body = {
         subject: a.subject, description: a.description, dueDate: a.due_date, alarm: a.alarm,
-        priority: a.priority, tags: a.tags, email: a.link, source: 'claude',
+        priority: a.priority, tags: a.tags, email: a.link, source: 'mcp',
       };
       let meta = null;
       if (a.board) {
@@ -238,11 +264,12 @@ function buildServer(key) {
         body.boardId = meta.id;
         if (a.lane) body.columnId = resolveLane(await callApi(key, 'GET', `/boards/${encodeURIComponent(meta.id)}`), a.lane).id;
       } else if (a.lane) throw new Error('lane needs a board');
+      if (a.tags && a.tags.length) need('editTags');
       const r = await callApi(key, 'POST', '/tasks', { body });
       return { addedTo: r.target === 'inbox' ? 'Inbox' : (r.boardName || meta?.name || r.boardId), routedBy: r.routedBy || undefined, card: slimCard(r.card || r.item) };
     }, WRITE);
 
-  tool('update_task', 'Change a task',
+  if (['editCards', 'editTags', 'archiveCards', 'moveCards'].some(can)) tool('update_task', [], 'Change a task',
     'Edit a card\'s fields, move it to another lane, or move it to another board. Only the fields given change. Pass null for due_date, alarm or link to clear them.',
     {
       card_id: cardId,
@@ -254,6 +281,10 @@ function buildServer(key) {
       lane: laneRef.optional().describe('Move to this lane ("Done" completes it)'),
     },
     async (a) => {
+      if (['subject', 'description', 'due_date', 'alarm', 'priority', 'link'].some((k) => a[k] !== undefined)) need('editCards');
+      if (a.tags !== undefined) need('editTags');
+      if (a.archived !== undefined) need('archiveCards');
+      if (a.board !== undefined || a.lane !== undefined) need('moveCards');
       const where = await findCard(key, a.card_id);
       const body = {};
       if (a.subject !== undefined) body.subject = a.subject;
@@ -272,7 +303,7 @@ function buildServer(key) {
       return { boardId: r.boardId, card: slimCard(r.card) };
     }, WRITE);
 
-  tool('complete_task', 'Mark a task done', 'Move a card to its board\'s done lane (the last lane).',
+  tool('complete_task', 'completeCards', 'Mark a task done', 'Move a card to its board\'s done lane (the last lane).',
     { card_id: cardId },
     async ({ card_id }) => {
       const where = await findCard(key, card_id);
@@ -283,7 +314,7 @@ function buildServer(key) {
       return { boardName: b.name, lane: done.name, card: slimCard(r.card) };
     }, WRITE);
 
-  tool('file_inbox_item', 'File an Inbox item', 'Move an Inbox item onto a board (its first lane, or the lane given).',
+  tool('file_inbox_item', 'fileInbox', 'File an Inbox item', 'Move an Inbox item onto a board (its first lane, or the lane given).',
     { item_id: z.string().min(1).describe('The Inbox item id, from list_inbox'), board: boardRef, lane: laneRef.optional() },
     async ({ item_id, board, lane }) => {
       const meta = await resolveBoard(key, board);
@@ -293,7 +324,7 @@ function buildServer(key) {
       return { boardName: meta.name, card: r.card ? slimCard(r.card) : undefined };
     }, WRITE);
 
-  tool('update_inbox_item', 'Change an Inbox item', 'Edit an Inbox item\'s fields before filing it. Only the fields given change.',
+  tool('update_inbox_item', 'fileInbox', 'Change an Inbox item', 'Edit an Inbox item\'s fields before filing it. Only the fields given change.',
     {
       item_id: z.string().min(1).describe('The Inbox item id, from list_inbox'),
       subject: z.string().min(1).max(300).optional(), description: z.string().max(20000).optional(),
@@ -304,11 +335,52 @@ function buildServer(key) {
       const body = {};
       for (const [from, to] of [['subject', 'subject'], ['description', 'description'], ['due_date', 'dueDate'], ['alarm', 'alarm'], ['priority', 'priority'], ['tags', 'tags'], ['link', 'email']])
         if (a[from] !== undefined) body[to] = a[from];
+      if (body.tags !== undefined) need('editTags');
       if (!Object.keys(body).length) throw new Error('Nothing to change');
       return callApi(key, 'PUT', `/inbox/${encodeURIComponent(a.item_id)}`, { body });
     }, WRITE);
 
+  // ---- delete (each off unless allowed in App settings → MCP server) ----
+  tool('delete_task', 'deleteCards', 'Delete a task',
+    'Permanently delete a card. There is no undo: confirm with the user first. (To hide it instead, archive it with update_task.)',
+    { card_id: cardId },
+    async ({ card_id }) => {
+      const where = await findCard(key, card_id);
+      await callApi(key, 'DELETE', `/boards/${encodeURIComponent(where.boardId)}/cards/${encodeURIComponent(card_id)}`);
+      return { deleted: true, boardName: where.boardName, subject: where.subject };
+    }, DESTROY);
+
+  tool('delete_inbox_item', 'deleteInbox', 'Delete an Inbox item', 'Permanently delete an Inbox item. There is no undo: confirm with the user first.',
+    { item_id: z.string().min(1).describe('The Inbox item id, from list_inbox') },
+    async ({ item_id }) => {
+      await callApi(key, 'DELETE', `/inbox/${encodeURIComponent(item_id)}`);
+      return { deleted: true, item_id };
+    }, DESTROY);
+
+  tool('delete_tag', 'deleteTags', 'Delete a tag everywhere',
+    'Remove a tag from every card and Inbox item that has it (case-insensitive). The cards themselves stay. Confirm with the user first.',
+    { tag: z.string().min(1).max(60).describe('The tag to remove, e.g. "errands"') },
+    async ({ tag }) => {
+      const hit = (await tagUsage(key)).find((t) => t.tag.toLowerCase() === tag.trim().toLowerCase());
+      if (!hit) return { removed: false, note: `No card or Inbox item has the tag "${tag}"` };
+      const drop = (tags) => (tags || []).filter((t) => t.toLowerCase() !== hit.tag.toLowerCase());
+      for (const c of hit.cards) await callApi(key, 'PUT', `/tasks/${encodeURIComponent(c.cardId)}`, { body: { tags: drop(c.tags) } });
+      for (const i of hit.inbox) await callApi(key, 'PUT', `/inbox/${encodeURIComponent(i.id)}`, { body: { tags: drop(i.tags) } });
+      return { removed: true, tag: hit.tag, cards: hit.cards.length, inboxItems: hit.inbox.length };
+    }, DESTROY);
+
   return server;
+}
+
+/** Every tag in use, with the cards (all boards, done and archived too) and Inbox items carrying it. */
+async function tagUsage(key) {
+  const tasks = (await callApi(key, 'GET', '/tasks/query', { query: { status: 'all', limit: 1000 } })).tasks || [];
+  const items = (await callApi(key, 'GET', '/inbox')).items || [];
+  const by = new Map();
+  const slot = (t) => { const k = t.toLowerCase(); if (!by.has(k)) by.set(k, { tag: t, cards: [], inbox: [] }); return by.get(k); };
+  for (const c of tasks) for (const t of c.tags || []) slot(t).cards.push(c);
+  for (const i of items) for (const t of i.tags || []) slot(t).inbox.push(i);
+  return [...by.values()].sort((a, b) => (b.cards.length + b.inbox.length) - (a.cards.length + a.inbox.length) || a.tag.localeCompare(b.tag));
 }
 
 /** The MCP app: POST /mcp and GET /health only. */
@@ -318,7 +390,10 @@ export function buildMcpApp() {
   app.set('trust proxy', config.trustProxy);
   app.use((req, res, next) => { res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' }); next(); });
 
-  app.get('/health', (req, res) => res.json({ ok: true, version: config.version }));
+  app.get('/health', async (req, res) => {
+    const { enabled } = await getMcpSettings().catch(() => ({ enabled: false }));
+    res.json({ ok: true, version: config.version, enabled });
+  });
 
   const rpcError = (res, status, message) => res.status(status).json({ jsonrpc: '2.0', error: { code: -32001, message }, id: null });
 
@@ -332,7 +407,9 @@ export function buildMcpApp() {
       res.set('WWW-Authenticate', 'Bearer realm="KanDeck"');
       return rpcError(res, 401, NEEDS_KEY);
     }
-    const server = buildServer(key);
+    const settings = await getMcpSettings();
+    if (!settings.enabled) return rpcError(res, 503, 'The MCP server is turned off in KanDeck (App settings → MCP server).');
+    const server = buildServer(key, settings.perms);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => { transport.close().catch(() => {}); server.close().catch(() => {}); });
     try {
@@ -354,7 +431,10 @@ export function buildMcpApp() {
 /** Start the MCP port if enabled (called from server.js after the main app listens). */
 export function startMcpServer() {
   const { enabled, port } = mcpListen();
-  if (!enabled) { console.log('  MCP server is off (MCP_ENABLED=false)'); return null; }
+  if (!enabled) { console.log('  MCP server is off (MCP_ENABLED=false: the port stays closed)'); return null; }
   if (port === config.port) throw new Error(`MCP_PORT (${port}) must differ from PORT`);
-  return buildMcpApp().listen(port, config.host, () => console.log(`  🤖 MCP server → http://localhost:${port}/mcp`));
+  return buildMcpApp().listen(port, config.host, async () => {
+    const { enabled: on } = await getMcpSettings().catch(() => ({ enabled: false }));
+    console.log(`  🤖 MCP server → http://localhost:${port}/mcp (${on ? 'on' : 'off — turn it on in App settings → MCP server'})`);
+  });
 }

@@ -26,7 +26,7 @@ COPY src ./src
 RUN mkdir -p /app/data/boards /app/data/backups && chown -R kandeck:kandeck /app
 USER kandeck
 
-# 8080 = web app + REST API; 8081 = MCP server for Claude (serves only /mcp)
+# 8080 = web app + REST API; 8081 = MCP server (serves only /mcp)
 EXPOSE 8080 8081
 ENV PORT=8080 MCP_PORT=8081 HOST=0.0.0.0 DATA_DIR=/app/data
 

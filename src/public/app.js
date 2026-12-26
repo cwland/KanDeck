@@ -1419,6 +1419,103 @@
   };
   $('#gIcsCopy').onclick = () => copyField($('#gIcsUrl'), $('#gIcsStatus'));
 
+  // ---- MCP server tab (App settings → MCP server): on/off + permissions ----
+  const MCP_PERMS = {
+    read: [
+      ['readBoards', 'Read boards & lanes', 'Board names, lanes, card counts'],
+      ['readCards', 'Read cards', 'Titles, descriptions, due dates'],
+      ['readInbox', 'Read the Inbox', 'Items not yet on a board'],
+      ['readTags', 'Read tags & categories', 'Tags, priorities, routing tags'],
+      ['search', 'Search', 'Find cards by text'],
+    ],
+    change: [
+      ['addCards', 'Add cards', 'To a board or the Inbox'],
+      ['editCards', 'Edit cards', 'Title, description, dates, category'],
+      ['moveCards', 'Move cards', 'Between lanes and boards'],
+      ['completeCards', 'Mark cards done', 'Moves them to the done lane'],
+      ['archiveCards', 'Archive cards', 'Hidden, can be restored'],
+      ['editTags', 'Add & remove tags', 'On individual cards'],
+      ['fileInbox', 'File & edit Inbox items', 'Move them onto a board'],
+    ],
+    delete: [
+      ['deleteCards', 'Delete cards', 'Permanent — no undo'],
+      ['deleteInbox', 'Delete Inbox items', 'Permanent — no undo'],
+      ['deleteTags', 'Delete a tag everywhere', 'Removes it from every card'],
+    ],
+  };
+  let mcp = null, mcpKey = '';
+  const mcpStatus = (msg, kind) => { const el = $('#mcpStatus'); el.textContent = msg || ''; el.className = 'ai-test-status' + (kind ? ' ' + kind : ''); };
+  function mcpBase() {
+    if (!mcp) return '';
+    if (mcp.publicUrl) return /\/mcp$/.test(mcp.publicUrl) ? mcp.publicUrl : mcp.publicUrl + '/mcp';
+    return `${location.protocol}//${location.hostname}:${mcp.port}/mcp`;
+  }
+  function presetPerms(kind) {
+    const p = {};
+    MCP_PERMS.read.forEach(([id]) => { p[id] = true; });
+    MCP_PERMS.change.forEach(([id]) => { p[id] = kind !== 'read'; });
+    MCP_PERMS.delete.forEach(([id]) => { p[id] = kind === 'all'; });
+    return p;
+  }
+  function renderMcp() {
+    if (!mcp) return;
+    const on = !!mcp.enabled;
+    $('#mcpEnabled').checked = on;
+    $('#mcpEnabled').disabled = !!mcp.envDisabled;
+    $('#mcpEnvNote').hidden = !mcp.envDisabled;
+    $('#mcpOffNote').hidden = on;
+    $('#mcpOnPanel').hidden = !on;
+    $('#mcpPill').textContent = on ? 'Running' : 'Off';
+    $('#mcpPill').classList.toggle('on', on);
+    $('#mcpStateLine').textContent = on ? `On — listening on port ${mcp.port}. Turn off to disconnect every app.` : 'Off — nothing can connect.';
+    if (!on) return;
+    const hasKey = !!mcpKey;
+    $('#mcpNoKey').hidden = hasKey;
+    $('#mcpUrlRow').hidden = !hasKey; $('#mcpUrlHint').hidden = !hasKey;
+    $('#mcpUrl').value = hasKey ? `${mcpBase()}?key=${encodeURIComponent(mcpKey)}` : '';
+    $('#mcpPublicHint').innerHTML = mcp.publicUrl ? '' : 'Tip: set <code>MCP_PUBLIC_URL</code> to the address your reverse proxy publishes it on, so this address uses it.';
+    for (const group of Object.keys(MCP_PERMS)) {
+      const box = $(`.mcp-grid[data-group="${group}"]`);
+      box.innerHTML = MCP_PERMS[group].map(([id, name, hint]) => `
+        <label class="mcp-perm">
+          <input type="checkbox" data-perm="${id}" ${mcp.perms[id] ? 'checked' : ''} />
+          <span><span class="mcp-perm-name">${esc(name)}</span><span class="mcp-perm-hint">${esc(hint)}</span></span>
+        </label>`).join('');
+    }
+    const all = Object.values(MCP_PERMS).flat();
+    $('#mcpCount').textContent = `${all.filter(([id]) => mcp.perms[id]).length} of ${all.length} allowed`;
+    $$('.mcp-preset').forEach((b) => {
+      const p = presetPerms(b.dataset.preset);
+      const match = all.every(([id]) => !!mcp.perms[id] === !!p[id]);
+      b.classList.toggle('on', match); b.setAttribute('aria-pressed', match);
+    });
+  }
+  async function loadMcp() {
+    mcpStatus('');
+    try { [mcp, { apiKey: mcpKey }] = await Promise.all([api('/mcp'), api('/apikey')]); mcpKey = mcpKey || ''; renderMcp(); } catch (_) {}
+  }
+  async function saveMcp(body, okMsg) {
+    try { mcp = { ...mcp, ...(await api('/mcp', { method: 'PUT', body })) }; renderMcp(); mcpStatus(okMsg || '✓ Saved', 'ok'); }
+    catch (e) { mcpStatus(e.message || 'Could not save', 'err'); renderMcp(); }
+  }
+  $('#mcpEnabled').onchange = () => {
+    const on = $('#mcpEnabled').checked;
+    if (!on && !confirm('Turn off the MCP server?\n\nEvery connected app is cut off until you turn it back on.')) { $('#mcpEnabled').checked = true; return; }
+    saveMcp({ enabled: on }, on ? '✓ MCP server on' : 'MCP server off');
+  };
+  $('#mcpOnPanel').addEventListener('change', (e) => {
+    const box = e.target.closest('input[data-perm]'); if (!box) return;
+    const id = box.dataset.perm;
+    if (box.checked && MCP_PERMS.delete.some(([d]) => d === id) &&
+        !confirm('Allow connected apps to delete?\n\nDeleting is permanent — there is no undo.')) { box.checked = false; return; }
+    saveMcp({ perms: { [id]: box.checked } });
+  });
+  $$('.mcp-preset').forEach((b) => (b.onclick = () => {
+    if (b.dataset.preset === 'all' && !confirm('Allow everything, including permanent deletes?')) return;
+    saveMcp({ perms: presetPerms(b.dataset.preset) }, '✓ ' + b.textContent.trim());
+  }));
+  $('#mcpUrlCopy').onclick = () => copyField($('#mcpUrl'), $('#mcpStatus')).then(() => { if ($('#mcpStatus').classList.contains('ok')) $('#mcpStatus').textContent = '✓ Address copied'; });
+
   // ---- Board feeds table (App settings → Calendar): one row per board ----
   const feedBase = () => (state.settings && state.settings.appUrl) || location.origin;
   const boardFeedUrl = (id, token) => `${feedBase()}/ics/${id}/${token}.ics`;
@@ -1657,7 +1754,7 @@
   // tab, whose key actions commit to the server immediately. Everything else
   // (theme, categories, lanes, notifications, auto-backup) is persisted
   // by the main Save button, so it DOES flag unsaved changes.
-  const SELF_SAVE = '[data-tab="api"], [data-tab="archives"], [data-tab="calendar"], [data-tab="account"], [data-tab="signin"], [data-tab="updates"]';
+  const SELF_SAVE = '[data-tab="api"], [data-tab="archives"], [data-tab="calendar"], [data-tab="account"], [data-tab="signin"], [data-tab="updates"], [data-tab="mcp"]';
   const dirtyIfTracked = (e) => { if (e.target.closest && e.target.closest(SELF_SAVE)) return; markAppDirty(); };
   appModal.addEventListener('input', dirtyIfTracked);
   appModal.addEventListener('change', dirtyIfTracked);
@@ -1675,6 +1772,7 @@
     loadAccount();
     loadGlobalIcs();
     loadBoardFeeds();
+    loadMcp();
     loadNotifications();
     loadBackupConfig();
     loadBackups();
@@ -1687,45 +1785,18 @@
   // ---- API key tab (managed live, independent of the Save button) ----
   async function loadApiKey() {
     try {
-      const { apiKey, mcp } = await api('/apikey');
+      const { apiKey } = await api('/apikey');
       $('#apiKeyField').value = apiKey || '';
       $('#apiKeyStatus').textContent = apiKey ? '' : '';
       $('#apiKeyStatus').className = 'ai-test-status';
-      mcpInfo = mcp || null;
-      renderMcpInfo();
     } catch {}
   }
-  // MCP section: status, and the connector address (base + ?key=).
-  let mcpInfo = null;
-  function mcpBase() {
-    if (!mcpInfo) return '';
-    if (mcpInfo.publicUrl) return /\/mcp$/.test(mcpInfo.publicUrl) ? mcpInfo.publicUrl : mcpInfo.publicUrl + '/mcp';
-    return `${location.protocol}//${location.hostname}:${mcpInfo.port}/mcp`;
-  }
-  function renderMcpInfo() {
-    const st = $('#mcpState'), key = $('#apiKeyField').value;
-    const on = !!(mcpInfo && mcpInfo.enabled);
-    $('#mcpUrlRow').hidden = !on || !key;
-    $('#mcpHow').hidden = !on || !key;
-    if (!mcpInfo) { st.textContent = ''; return; }
-    if (!on) { st.innerHTML = '⚪ <b>Off</b> on this server (<code>MCP_ENABLED=false</code>).'; return; }
-    st.innerHTML = `🟢 <b>Running</b> on port <code>${mcpInfo.port}</code>` +
-      (mcpInfo.publicUrl ? ` · public address <code>${esc(mcpBase())}</code>` : ' · set <code>MCP_PUBLIC_URL</code> to your proxy address (e.g. <code>https://kandeck-mcp.example.com</code>) so the address below uses it.') +
-      (key ? '' : '<br>Generate an API key above to connect Claude.');
-    $('#mcpUrl').value = key ? `${mcpBase()}?key=${encodeURIComponent(key)}` : '';
-  }
-  $('#mcpUrlCopy').onclick = async () => {
-    const v = $('#mcpUrl').value; if (!v) return;
-    try { await navigator.clipboard.writeText(v); toast('Connector address copied'); }
-    catch { $('#mcpUrl').type = 'text'; $('#mcpUrl').select(); }
-  };
   $('#apiKeyGen').onclick = async () => {
     if ($('#apiKeyField').value && !confirm('Generate a new API key?\n\nThis replaces the current key — any app using the old one will stop working until updated.')) return;
     const st = $('#apiKeyStatus');
     try {
       const { apiKey } = await api('/apikey', { method: 'POST' });
       $('#apiKeyField').value = apiKey;
-      renderMcpInfo();
       st.textContent = '✓ New key generated'; st.className = 'ai-test-status ok';
     } catch { st.textContent = '✗ Could not generate key'; st.className = 'ai-test-status err'; }
   };
@@ -1736,7 +1807,6 @@
     try {
       await api('/apikey', { method: 'DELETE' });
       $('#apiKeyField').value = '';
-      renderMcpInfo();
       st.textContent = 'Key removed'; st.className = 'ai-test-status';
     } catch { st.textContent = '✗ Could not remove key'; st.className = 'ai-test-status err'; }
   };
@@ -1916,7 +1986,7 @@
       $('#autoBackupRetention').value = c.retention || 12;
     } catch {}
   }
-  var SELF_SAVE_TABS = ['account', 'signin', 'api', 'calendar', 'archives', 'updates']; // var: used before this line runs
+  var SELF_SAVE_TABS = ['account', 'signin', 'api', 'calendar', 'archives', 'updates', 'mcp']; // var: used before this line runs
   var currentAppTab = 'account';
   function updateAppFoot() {
     const self = SELF_SAVE_TABS.includes(currentAppTab) && !appDirty;

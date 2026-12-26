@@ -212,6 +212,7 @@
           <button type="button" class="modal-tab" data-tab="theme"><span class="mt-ico" aria-hidden="true">🎨</span>Theme</button>
           <button type="button" class="modal-tab" data-tab="notify"><span class="mt-ico" aria-hidden="true">🔔</span>Notifications</button>
           <button type="button" class="modal-tab" data-tab="api"><span class="mt-ico" aria-hidden="true">🔑</span>API</button>
+          <button type="button" class="modal-tab" data-tab="mcp"><span class="mt-ico" aria-hidden="true">🔌</span>MCP server</button>
           <button type="button" class="modal-tab" data-tab="calendar"><span class="mt-ico" aria-hidden="true">📅</span>Calendar</button>
           <button type="button" class="modal-tab" data-tab="backups"><span class="mt-ico" aria-hidden="true">💾</span>Backups</button>
           <button type="button" class="modal-tab" data-tab="updates"><span class="mt-ico" aria-hidden="true">⬆️</span>Updates</button>
@@ -552,14 +553,55 @@
             </div>
             <p class="hint">Generating a new key takes effect immediately and <b>replaces</b> any existing key — external apps using the old one will need the new value. Anyone with this key has full API access to your boards, so treat it like a password.</p>
 
-            <h3 class="set-h3">MCP server for Claude</h3>
-            <p class="hint">Lets Claude read your boards, add and update cards, mark them done and file Inbox items, just by asking. It uses the API key above and runs on its own port, which serves nothing but <code>/mcp</code>, so that port is the one to publish through your reverse proxy. Nothing it offers deletes.</p>
-            <p class="hint" id="mcpState"></p>
-            <div class="apikey-row" id="mcpUrlRow" hidden>
-              <input id="mcpUrl" type="password" data-secret readonly aria-label="Claude connector address (contains the API key)" />
-              <button type="button" class="btn ghost" id="mcpUrlCopy" title="Copy connector address">Copy</button>
+          </section>
+
+          <section class="tab-panel" data-tab="mcp">
+            <p class="hint">Lets an AI assistant or any other app that speaks the <b>Model Context Protocol (MCP)</b> read and update your boards. It runs on its own port, which serves nothing but <code>/mcp</code>, and uses your API key (API tab). Off until you turn it on.</p>
+            <div class="mcp-switch">
+              <label class="switch"><input type="checkbox" id="mcpEnabled" /><span></span></label>
+              <div class="mcp-switch-text">
+                <span class="mcp-switch-title">Enable MCP server</span>
+                <span class="hint" id="mcpStateLine"></span>
+              </div>
+              <span class="mcp-pill" id="mcpPill">Off</span>
             </div>
-            <p class="hint" id="mcpHow" hidden><b>Claude (web, desktop, phone):</b> Settings → Connectors → Add custom connector, and paste this address. It contains your API key: keep it private. <b>Claude Code:</b> <code>claude mcp add --transport http kandeck &lt;address without ?key=…&gt; --header "Authorization: Bearer &lt;key&gt;"</code>. See the README for proxy and firewall setup.</p>
+            <p class="hint" id="mcpEnvNote" hidden>⚠️ Turned off on the server with <code>MCP_ENABLED=false</code> — remove it from your environment to use this.</p>
+            <p class="hint" id="mcpOffNote">Once it's on, you choose exactly what a connected app may do: read only, or also add, change and delete. Actions you don't allow aren't offered to the app at all.</p>
+
+            <div id="mcpOnPanel" hidden>
+              <h3 class="set-h3">Connection address</h3>
+              <p class="hint" id="mcpNoKey" hidden>Generate an API key on the <b>API</b> tab first — connected apps sign in with it.</p>
+              <div class="apikey-row" id="mcpUrlRow">
+                <input id="mcpUrl" type="password" data-secret readonly aria-label="MCP connection address (contains the API key)" />
+                <button type="button" class="btn ghost" id="mcpUrlCopy" title="Copy address">Copy</button>
+              </div>
+              <p class="hint" id="mcpUrlHint">Paste it into your assistant's “add MCP server / custom connector” setting. It contains your API key — keep it private. Apps that take a header instead can use <code>Authorization: Bearer &lt;key&gt;</code> with the address before <code>?key=</code>.</p>
+              <p class="hint" id="mcpPublicHint"></p>
+
+              <div class="mcp-perms-head">
+                <h3 class="set-h3">What connected apps may do</h3>
+                <span class="hint" id="mcpCount"></span>
+              </div>
+              <div class="mcp-presets" role="group" aria-label="Permission presets">
+                <button type="button" class="mcp-preset" data-preset="read">Read only</button>
+                <button type="button" class="mcp-preset" data-preset="change">Read &amp; change</button>
+                <button type="button" class="mcp-preset" data-preset="all">Everything, including delete</button>
+              </div>
+              <fieldset class="mcp-group">
+                <legend>Read</legend>
+                <div class="mcp-grid" data-group="read"></div>
+              </fieldset>
+              <fieldset class="mcp-group">
+                <legend>Add &amp; change</legend>
+                <div class="mcp-grid" data-group="change"></div>
+              </fieldset>
+              <fieldset class="mcp-group danger">
+                <legend>Delete — off unless you turn it on</legend>
+                <div class="mcp-grid" data-group="delete"></div>
+              </fieldset>
+              <p class="hint">Actions you don't allow aren't offered to connected apps at all, and the server refuses them if asked. Changes apply immediately. See the README for publishing the port safely through a reverse proxy.</p>
+              <span class="ai-test-status" id="mcpStatus" role="status"></span>
+            </div>
           </section>
 
           <section class="tab-panel" data-tab="calendar">

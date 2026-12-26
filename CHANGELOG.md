@@ -4,6 +4,14 @@ All notable changes to KanDeck. Newest first. The in-app **What's new** window
 reads this file. Format: one `## <version> — <YYYY-MM-DD>` heading per release,
 followed by `- ` bullet points (`**bold**` and `` `code` `` are supported).
 
+## 3.5.0 — 2026-12-26
+
+- **MCP server settings page**: App Settings → **MCP server** (moved out of the API tab). A switch turns it on or off — **off by default** for new installs — and when it's on you get the connection address and checkboxes for exactly what connected apps may do: *Read*, *Add & change* and *Delete*, with presets *Read only*, *Read & change* and *Everything*.
+- Turning it on starts with read and change allowed and delete off. Anything you don't allow isn't offered to the app and is refused if asked.
+- New tools behind those checkboxes: `list_tags`, `delete_task`, `delete_inbox_item` and `delete_tag` (removes a tag from every card).
+- Works with any MCP app: the wording no longer names one assistant. Cards it adds are marked source `mcp`.
+- Upgrading: if you already used the MCP server, it stays on (your `MCP_ENABLED=true` keeps it on until you flip the switch). `MCP_ENABLED=false` still keeps the port closed.
+
 ## 3.4.1 — 2026-12-26
 
 - **Deleting a card no longer jumps the lane back to the top.** The card shrinks away in place and the cards below slide up (instantly with Reduce Motion on). Same for archiving a card and for deleting from the card's side panel.

@@ -22,6 +22,7 @@ import config from '../config.js';
 import { getChangelog } from '../services/changelog.js';
 import { updateStatus, dismissUpdate, getUpdateSettings, saveUpdateSettings } from '../services/updates.js';
 import { mcpListen } from '../mcp/server.js';
+import { getMcpSettings, saveMcpSettings } from '../mcp/settings.js';
 
 const router = Router();
 
@@ -414,13 +415,29 @@ router.delete('/ics', wrap(async (req, res) => {
 // can read or rotate it.
 
 router.get('/apikey', wrap(async (req, res) => {
-  const { enabled, port } = mcpListen();
-  res.json({
-    apiKey: await getApiKey(),
-    // MCP server for Claude (README): whether it runs, its port inside the
-    // container, and the public address if MCP_PUBLIC_URL is set.
-    mcp: { enabled, port, publicUrl: (process.env.MCP_PUBLIC_URL || '').replace(/\/+$/, '') },
-  });
+  res.json({ apiKey: await getApiKey() });
+}));
+
+// ---- MCP server settings (App settings → MCP server) -------------------------
+// On/off and what connected apps may do. The key it uses is the API key above.
+async function mcpState() {
+  const { port } = mcpListen();
+  const s = await getMcpSettings();
+  return {
+    ...s, port, hasApiKey: !!(await getApiKey()) || !!config.apiKey,
+    publicUrl: (process.env.MCP_PUBLIC_URL || '').replace(/\/+$/, ''),
+  };
+}
+router.get('/mcp', wrap(async (req, res) => {
+  res.json(await mcpState());
+}));
+router.put('/mcp', wrap(async (req, res) => {
+  const b = req.body || {};
+  if (b.enabled === true && (await getMcpSettings()).envDisabled) {
+    return res.status(409).json({ error: 'MCP is turned off on the server (MCP_ENABLED=false in the environment).' });
+  }
+  await saveMcpSettings({ enabled: b.enabled, perms: b.perms });
+  res.json(await mcpState());
 }));
 
 router.post('/apikey', wrap(async (req, res) => {
