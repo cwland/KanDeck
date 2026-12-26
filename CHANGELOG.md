@@ -4,6 +4,11 @@ All notable changes to KanDeck. Newest first. The in-app **What's new** window
 reads this file. Format: one `## <version> — <YYYY-MM-DD>` heading per release,
 followed by `- ` bullet points (`**bold**` and `` `code` `` are supported).
 
+## 3.4.0 — 2026-12-26
+
+- **All calendar feeds on one page**: App Settings → Calendar now has a **Board feeds** table under the all-boards feed, with one row per board. Turn each board's feed on or off, choose descriptions / done tasks, click the 🔗 link icon to copy its address ("Link copied"), or **Reset** it for a new link. No more opening each board's settings one at a time.
+- The **Calendar** tab is gone from Board settings (everything moved to the page above). Existing feeds and their links keep working unchanged.
+
 ## 3.3.0 — 2026-12-26
 
 - **MCP server for Claude**: connect Claude (web, desktop, phone or Claude Code) to KanDeck and just ask — "what's due today?", "add this to my Personal board", "mark it done", "file my Inbox". Tools: list boards, read a board, find tasks (due today / this week / overdue …), search, read the Inbox, add / change / complete tasks, file and edit Inbox items. Nothing it offers deletes.

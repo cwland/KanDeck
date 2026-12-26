@@ -812,7 +812,6 @@
     $('#cfTags').checked = cf.tags; $('#cfSource').checked = cf.source; $('#cfAlarm').checked = cf.alarm; $('#cfEmail').checked = cf.email;
     renderLaneEditor(b.columns);
     loadArchive();
-    renderIcs(b.ics);
     openRouteTags(b);
     setBoardTab('general');
     boardModal.hidden = false;
@@ -1000,61 +999,6 @@
     await api(`/boards/${state.boardId}/columns/reorder`, { method: 'POST', body: { order: orderedIds } });
     // The done lane is simply the last one; the server re-derives card status.
   }
-
-  // ---- Calendar feed (.ics) — managed live, like the API key ----
-  function icsUrl(token) {
-    const base = (state.settings && state.settings.appUrl) || location.origin;
-    return `${base}/ics/${state.boardId}/${token}.ics`;
-  }
-  function renderIcs(ics) {
-    ics = ics || {};
-    const on = !!ics.token;
-    $('#icsEnabled').checked = on;
-    $('#icsPanel').hidden = !on;
-    $('#icsStatus').textContent = ''; $('#icsStatus').className = 'ai-test-status';
-    $('#icsDesc').checked = !!ics.includeDescriptions;
-    $('#icsDone').checked = !!ics.includeCompleted;
-    if (on) {
-      const url = icsUrl(ics.token);
-      $('#icsUrl').value = url;
-      $('#icsSubscribe').href = url.replace(/^https?:/, 'webcal:');
-    } else {
-      $('#icsUrl').value = '';
-      $('#icsSubscribe').href = '#';
-    }
-  }
-  async function icsCall(method, body) {
-    const ics = await api(`/boards/${state.boardId}/ics`, { method, body });
-    if (state.board) state.board.ics = ics;
-    return ics;
-  }
-  $('#icsEnabled').onchange = async () => {
-    const on = $('#icsEnabled').checked;
-    if (!on && !confirm('Turn off the calendar feed?\n\nCalendars subscribed to it will stop updating. Turning it back on creates a new link.')) {
-      $('#icsEnabled').checked = true; return;
-    }
-    try { renderIcs(await icsCall(on ? 'POST' : 'DELETE')); }
-    catch { $('#icsEnabled').checked = !on; toast('Could not update calendar feed'); }
-  };
-  $('#icsRotate').onclick = async () => {
-    if (!confirm('Generate a new feed link?\n\nThe current link stops working immediately — re-subscribe your calendars with the new one.')) return;
-    try {
-      renderIcs(await icsCall('POST', { rotate: true }));
-      $('#icsStatus').textContent = '✓ New link generated'; $('#icsStatus').className = 'ai-test-status ok';
-    } catch { toast('Could not generate a new link'); }
-  };
-  $('#icsDesc').onchange = $('#icsDone').onchange = async () => {
-    try { await icsCall('PUT', { includeDescriptions: $('#icsDesc').checked, includeCompleted: $('#icsDone').checked }); }
-    catch { toast('Could not save feed options'); }
-  };
-  $('#icsCopy').onclick = async () => {
-    const f = $('#icsUrl'); const st = $('#icsStatus');
-    f.focus(); f.select();
-    let ok = false;
-    try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(f.value); ok = true; } } catch (_) {}
-    if (!ok) { try { ok = document.execCommand('copy'); } catch (_) {} }
-    st.textContent = ok ? '✓ Copied' : 'Selected — press ⌘/Ctrl-C'; st.className = ok ? 'ai-test-status ok' : 'ai-test-status';
-  };
 
   // ---- Account tab (username / password / sessions) — live actions ----
   function acStatus(id, text, ok) { const s = $(id); s.textContent = text; s.className = 'ai-test-status' + (ok === true ? ' ok' : ok === false ? ' err' : ''); }
@@ -1405,6 +1349,70 @@
   };
   $('#gIcsCopy').onclick = () => copyField($('#gIcsUrl'), $('#gIcsStatus'));
 
+  // ---- Board feeds table (App settings → Calendar): one row per board ----
+  const feedBase = () => (state.settings && state.settings.appUrl) || location.origin;
+  const boardFeedUrl = (id, token) => `${feedBase()}/ics/${id}/${token}.ics`;
+  let boardFeeds = [];
+  function feedStatus(msg, kind) { const el = $('#boardFeedsStatus'); el.textContent = msg || ''; el.className = 'ai-test-status' + (kind ? ' ' + kind : ''); }
+  const LINK_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg>';
+  function renderBoardFeeds() {
+    const body = $('#boardFeedsBody');
+    $('#boardFeedsEmpty').hidden = boardFeeds.length > 0;
+    body.innerHTML = boardFeeds.map((b, i) => {
+      const on = !!b.ics.token, n = esc(b.name);
+      return `<tr data-i="${i}" class="${on ? 'on' : ''}">
+        <th scope="row">${n}</th>
+        <td><label class="switch"><input type="checkbox" data-act="publish" ${on ? 'checked' : ''} aria-label="Publish ${n} feed" /><span></span></label></td>
+        <td><input type="checkbox" data-act="desc" ${b.ics.includeDescriptions ? 'checked' : ''} ${on ? '' : 'disabled'} aria-label="Include descriptions in ${n} feed" /></td>
+        <td><input type="checkbox" data-act="done" ${b.ics.includeCompleted ? 'checked' : ''} ${on ? '' : 'disabled'} aria-label="Include done tasks in ${n} feed" /></td>
+        <td>${on ? `<button type="button" class="icon-btn feed-copy" data-act="copy" title="Copy ${n} feed link" aria-label="Copy ${n} feed link">${LINK_SVG}</button><span class="feed-copied" aria-live="polite"></span>` : '<span class="feed-off">—</span>'}</td>
+        <td>${on ? `<button type="button" class="btn ghost small" data-act="reset" title="Generate a new link for ${n}">Reset</button>` : ''}</td>
+      </tr>`;
+    }).join('');
+  }
+  async function loadBoardFeeds() {
+    feedStatus('');
+    try { boardFeeds = (await api('/ics/boards')).boards || []; } catch { boardFeeds = []; }
+    renderBoardFeeds();
+  }
+  async function copyText(text) {
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); return true; } } catch (_) {}
+    const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (_) {}
+    ta.remove(); return ok;
+  }
+  $('#boardFeedsBody').addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-act]'); if (!btn) return;
+    const row = btn.closest('tr'); const b = boardFeeds[+row.dataset.i]; if (!b) return;
+    if (btn.dataset.act === 'copy') {
+      const ok = await copyText(boardFeedUrl(b.id, b.ics.token));
+      const note = row.querySelector('.feed-copied');
+      note.textContent = ok ? 'Link copied' : 'Copy failed';
+      clearTimeout(note._t); note._t = setTimeout(() => { note.textContent = ''; }, 2000);
+    } else if (btn.dataset.act === 'reset') {
+      if (!confirm(`Generate a new feed link for ${b.name}?\n\nThe current link stops working immediately — re-subscribe your calendars with the new one.`)) return;
+      try { b.ics = await api(`/boards/${b.id}/ics`, { method: 'POST', body: { rotate: true } }); renderBoardFeeds(); feedStatus(`✓ New link for ${b.name}`, 'ok'); }
+      catch { feedStatus('Could not generate a new link', 'err'); }
+    }
+  });
+  $('#boardFeedsBody').addEventListener('change', async (e) => {
+    const box = e.target.closest('input[data-act]'); if (!box) return;
+    const row = box.closest('tr'); const b = boardFeeds[+row.dataset.i]; if (!b) return;
+    try {
+      if (box.dataset.act === 'publish') {
+        if (!box.checked && !confirm(`Turn off the ${b.name} calendar feed?\n\nCalendars subscribed to it will stop updating. Turning it back on creates a new link.`)) { box.checked = true; return; }
+        b.ics = await api(`/boards/${b.id}/ics`, { method: box.checked ? 'POST' : 'DELETE' });
+        renderBoardFeeds();
+        feedStatus(box.checked ? `✓ ${b.name} feed on — use the link icon to copy it` : `${b.name} feed off`, box.checked ? 'ok' : '');
+      } else {
+        const patch = box.dataset.act === 'desc' ? { includeDescriptions: box.checked } : { includeCompleted: box.checked };
+        b.ics = { ...b.ics, ...(await api(`/boards/${b.id}/ics`, { method: 'PUT', body: patch })) };
+      }
+      if (state.board && state.board.id === b.id) state.board.ics = b.ics;
+    } catch { box.checked = !box.checked; feedStatus('Could not update the feed', 'err'); }
+  });
+
   // ---- Archived boards (App settings → Archives) — live actions ----
   async function loadArchivedBoards() {
     const ul = $('#archivedBoards'); ul.innerHTML = '';
@@ -1596,6 +1604,7 @@
     loadApiKey();
     loadAccount();
     loadGlobalIcs();
+    loadBoardFeeds();
     loadNotifications();
     loadBackupConfig();
     loadBackups();

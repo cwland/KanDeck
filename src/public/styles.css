@@ -1584,3 +1584,20 @@ html.has-update-bar .modal-backdrop { top: var(--ub-h); }
 
 /* App settings → API: MCP section heading */
 .set-h3 { margin: 22px 0 4px; font-size: 1rem; font-weight: 700; }
+
+/* App settings → Calendar: Board feeds table */
+.feed-table-wrap { overflow-x: auto; border: 1px solid var(--line, #e3e6ea); border-radius: 12px; margin: 6px 0 8px; }
+.feed-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.feed-table th, .feed-table td { padding: 10px 12px; text-align: center; border-bottom: 1px solid var(--line, #e3e6ea); white-space: nowrap; }
+.feed-table thead th { font-size: .78rem; font-weight: 600; color: var(--text-dim); text-transform: uppercase; letter-spacing: .03em; background: var(--surface-2, transparent); }
+.feed-table tbody th { text-align: left; font-weight: 600; white-space: normal; }
+.feed-table tbody tr:last-child th, .feed-table tbody tr:last-child td { border-bottom: 0; }
+.feed-table tbody tr:not(.on) th { color: var(--text-dim); }
+.feed-table input[type=checkbox]:not([data-act=publish]) { width: 18px; height: 18px; }
+.feed-table .feed-copy { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line, #dde1e6); background: var(--surface, #fff); color: var(--accent, #1f63b0); cursor: pointer; }
+.feed-table .feed-copy:hover { background: var(--accent-soft, #e7eef7); }
+.feed-table .feed-copied { display: block; font-size: .78rem; font-weight: 600; color: #15803d; min-height: 1.1em; margin-top: 2px; }
+html[data-theme="dark"] .feed-table .feed-copied, html[data-theme^="dark"] .feed-table .feed-copied { color: #4ade80; }
+.feed-table thead th:first-child { text-align: left; }
+.feed-table .feed-off { color: var(--text-dim); }
+.btn.small { padding: 4px 10px; min-height: 32px; font-size: .85rem; }

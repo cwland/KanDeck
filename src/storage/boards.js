@@ -484,6 +484,23 @@ export async function updateIcsOptions(id, patch = {}) {
   });
 }
 
+/** Every active board's calendar feed state, in board order (App settings → Calendar). */
+export async function listBoardFeeds() {
+  const idx = await readIndex();
+  const out = [];
+  for (const entry of idx.boards) {
+    if (entry.archived) continue;
+    const board = await readJson(boardFile(entry.id), null);
+    if (!board) continue;
+    const ics = board.ics || {};
+    out.push({
+      id: entry.id, name: board.name || entry.name,
+      ics: { token: ics.token || null, includeDescriptions: !!ics.includeDescriptions, includeCompleted: !!ics.includeCompleted },
+    });
+  }
+  return out;
+}
+
 /** Resolve a feed request. Returns the board only if it exists, is active, has
  *  a feed enabled, and the token matches (constant-time); otherwise null. */
 export async function getBoardForIcs(id, token) {

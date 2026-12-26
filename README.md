@@ -53,7 +53,8 @@ board.
   from **App Settings → Archives**.
 - **Calendar feeds** — read-only `.ics` subscription links per board, plus one
   app-wide feed covering every board and the Inbox (dated cards as events,
-  undated cards as to-dos).
+  undated cards as to-dos). All of them are managed on one page,
+  **App Settings → Calendar**.
 - **What's new** — after an update, a window shows the new version's changes
   and the 10 releases before it; click the version number to reopen it.
 - **Release watcher** — a slim bar across the top tells you when a newer
@@ -498,8 +499,14 @@ click the board's **Save** — and show as chips; click **×** to remove one.
 ## Calendar feed (.ics)
 
 Each board can publish a read-only iCalendar feed that Google, Apple, Outlook
-and other calendar apps can subscribe to. Turn it on in **Board settings →
-Calendar feed**, then **Copy** the link or click **Subscribe**.
+and other calendar apps can subscribe to. Every feed lives on one page,
+**App Settings → Calendar**:
+
+- **All boards** at the top — the app-wide feed (below).
+- **Board feeds** — a table with one row per board: a **Publish** switch,
+  **Descriptions** and **Done tasks** checkboxes, a 🔗 **link icon** that copies
+  the feed address ("Link copied"), and **Reset** for a new link. No need to
+  open each board's settings.
 
 - Cards **with** a due date → all-day `VEVENT`s on that date.
 - Cards **without** a due date → `VTODO`s. (Google Calendar ignores to-dos;
@@ -557,6 +564,7 @@ or an API key sent as `Authorization: Bearer <key>` or `X-API-Key: <key>`.
 | `POST` | `/api/boards/:id/ics` | Enable the board's calendar feed (body `{"rotate":true}` → new token) |
 | `PUT` | `/api/boards/:id/ics` | Feed options `{ includeDescriptions, includeCompleted }` |
 | `DELETE` | `/api/boards/:id/ics` | Disable the feed (revokes the link) |
+| `GET` | `/api/ics/boards` | Every active board's feed state `[{ id, name, ics }]` (the Board feeds table) |
 | `GET` | `/api/ics` · `POST` · `PUT` · `DELETE` | App-wide feed: read state · enable (`{"rotate":true}` → new token) · options `{ includeInbox, includeDescriptions, includeCompleted }` · disable |
 | `GET` | `/ics/:boardId/:token.ics` | A board's feed — **no auth header**; the token is the credential |
 | `GET` | `/ics/all/:token.ics` | The app-wide feed (all boards + Inbox) — token is the credential |

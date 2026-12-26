@@ -563,7 +563,8 @@
           </section>
 
           <section class="tab-panel" data-tab="calendar">
-            <p class="hint">One calendar feed (.ics) for <b>every board</b> plus your <b>Inbox</b>. Subscribe to it from Google, Apple or Outlook. Each item's title ends with its board (e.g. <code>Fix gate [Home]</code>) or <code>[Inbox]</code>. For a single board, use that board's own feed in Board settings.</p>
+            <h3 class="set-h3" style="margin-top:0">All boards</h3>
+            <p class="hint">One calendar feed (.ics) for <b>every board</b> plus your <b>Inbox</b>. Subscribe to it from Google, Apple or Outlook. Each item's title ends with its board (e.g. <code>Fix gate [Home]</code>) or <code>[Inbox]</code>.</p>
             <div class="ai-toggle-row">
               <label class="switch"><input type="checkbox" id="gIcsEnabled" /><span></span></label>
               <span class="ai-toggle-label">Publish an all-boards calendar feed</span>
@@ -584,7 +585,19 @@
                 <span class="ai-test-status" id="gIcsStatus"></span>
               </div>
             </div>
-            <p class="hint">Cards with a due date appear as all-day events; cards without one are published as to-dos (VTODO — Google Calendar ignores these). Archived boards and archived cards are never included. Anyone with the link can read the feed without logging in, so treat it like a password. <b>Generate new link</b> breaks the old one. Changes on this tab apply immediately.</p>
+
+            <h3 class="set-h3">Board feeds</h3>
+            <p class="hint">A separate feed for each board. Turn one on, then use the link icon to copy its address.</p>
+            <div class="feed-table-wrap">
+              <table class="feed-table" id="boardFeeds">
+                <thead><tr><th scope="col">Board</th><th scope="col">Publish</th><th scope="col">Descriptions</th><th scope="col">Done tasks</th><th scope="col">Link</th><th scope="col"><span class="sr-only">Reset link</span></th></tr></thead>
+                <tbody id="boardFeedsBody"></tbody>
+              </table>
+            </div>
+            <p class="hint" id="boardFeedsEmpty" hidden>No active boards yet.</p>
+            <span class="ai-test-status" id="boardFeedsStatus" role="status"></span>
+
+            <p class="hint">Cards with a due date appear as all-day events; cards without one are published as to-dos (VTODO — Google Calendar ignores these). Archived boards and archived cards are never included. Anyone with a feed link can read it without logging in, so treat it like a password. <b>Generate new link</b> / <b>Reset</b> breaks the old one. Changes on this tab apply immediately.</p>
           </section>
 
           <section class="tab-panel" data-tab="backups">
@@ -717,7 +730,6 @@
           <button type="button" class="modal-tab active" data-btab="general">General</button>
           <button type="button" class="modal-tab" data-btab="lanes">Lanes</button>
           <button type="button" class="modal-tab" data-btab="routing">Routing</button>
-          <button type="button" class="modal-tab" data-btab="calendar">Calendar</button>
           <button type="button" class="modal-tab" data-btab="archived">Archived <b class="bt-count" id="archivedCount" hidden></b></button>
         </nav>
         <div class="modal-body">
@@ -783,31 +795,6 @@
             </div>
           </section>
 
-          <section class="tab-panel" data-btab="calendar">
-            <div class="field">
-              <label>Calendar feed <small>(.ics)</small></label>
-              <div class="ai-toggle-row">
-                <label class="switch"><input type="checkbox" id="icsEnabled" /><span></span></label>
-                <span class="ai-toggle-label">Publish this board's due dates as a calendar feed</span>
-              </div>
-              <div id="icsPanel" hidden>
-                <div class="apikey-row">
-                  <input id="icsUrl" type="text" readonly aria-label="Board calendar feed URL" />
-                  <button type="button" class="btn ghost" id="icsCopy">Copy</button>
-                  <a class="btn ghost" id="icsSubscribe" href="#" title="Open in your calendar app">Subscribe</a>
-                </div>
-                <div class="card-fields" style="margin-top:8px">
-                  <label><input type="checkbox" id="icsDesc" /> Include card descriptions</label>
-                  <label><input type="checkbox" id="icsDone" /> Include done tasks</label>
-                </div>
-                <div class="ai-test-row">
-                  <button type="button" class="btn ghost" id="icsRotate">Generate new link</button>
-                  <span class="ai-test-status" id="icsStatus"></span>
-                </div>
-              </div>
-              <p class="hint">Cards with a due date appear as all-day events; cards without one are published as to-dos (VTODO — Google Calendar ignores these, Apple/Outlook/Thunderbird vary). Anyone with the link can read the feed without logging in, so treat it like a password. <b>Generate new link</b> breaks the old one. These changes apply immediately.</p>
-            </div>
-          </section>
 
           <section class="tab-panel" data-btab="archived">
             <div class="field">

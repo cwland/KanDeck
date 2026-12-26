@@ -128,6 +128,11 @@ router.post('/boards/:id/unarchive', wrap(async (req, res) => {
 // ---- Calendar feed (.ics) management --------------------------------------
 // The feed itself is served publicly at /ics/:boardId/:token.ics (server.js).
 
+// Every board's feed in one list, for the Board feeds table in App settings → Calendar.
+router.get('/ics/boards', wrap(async (req, res) => {
+  res.json({ boards: await boards.listBoardFeeds() });
+}));
+
 router.post('/boards/:id/ics', wrap(async (req, res) => {
   const ics = await boards.enableIcs(req.params.id, { rotate: !!req.body?.rotate });
   if (!ics) return res.status(404).json({ error: 'Board not found' });
