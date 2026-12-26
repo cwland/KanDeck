@@ -1,6 +1,6 @@
 {
   "name": "kandeck",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "description": "KanDeck — a flat-file, self-hosted Kanban app with a REST API, theming, and notifications.",
   "type": "module",
   "main": "src/server.js",
@@ -15,6 +15,7 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@simplewebauthn/server": "^13.3.3",
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.6",
@@ -23,7 +24,8 @@
     "jose": "^5.10.0",
     "jsonwebtoken": "^9.0.2",
     "node-cron": "^3.0.3",
-    "nodemailer": "^6.9.13"
+    "nodemailer": "^6.9.13",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "nodemon": "^3.1.0"

@@ -21,6 +21,7 @@ import { testEmail, testDiscord, testImessage, emailProvider, discordProvider, i
 import config from '../config.js';
 import { getChangelog } from '../services/changelog.js';
 import { updateStatus, dismissUpdate, getUpdateSettings, saveUpdateSettings } from '../services/updates.js';
+import { mcpListen } from '../mcp/server.js';
 
 const router = Router();
 
@@ -408,7 +409,13 @@ router.delete('/ics', wrap(async (req, res) => {
 // can read or rotate it.
 
 router.get('/apikey', wrap(async (req, res) => {
-  res.json({ apiKey: await getApiKey() });
+  const { enabled, port } = mcpListen();
+  res.json({
+    apiKey: await getApiKey(),
+    // MCP server for Claude (README): whether it runs, its port inside the
+    // container, and the public address if MCP_PUBLIC_URL is set.
+    mcp: { enabled, port, publicUrl: (process.env.MCP_PUBLIC_URL || '').replace(/\/+$/, '') },
+  });
 }));
 
 router.post('/apikey', wrap(async (req, res) => {

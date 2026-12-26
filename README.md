@@ -33,6 +33,7 @@ board.
 - [Routing tags](#routing-tags)
 - [Calendar feed (.ics)](#calendar-feed-ics)
 - [REST API](#rest-api)
+- [MCP server for Claude](#mcp-server-for-claude)
 - [Notifications](#notifications)
 - [Backups](#backups)
 - [Updates](#updates)
@@ -78,6 +79,10 @@ board.
   Figtree typeface; category and badge colors are user-editable with
   automatically-readable text.
 - **REST API** with a date-filtered task-query endpoint for automations.
+- **MCP server for Claude** — connect Claude (web, desktop, phone or Claude
+  Code) and ask it what's due, add cards, mark them done or file the Inbox.
+  Runs on its own port that serves only `/mcp`. See
+  [MCP server for Claude](#mcp-server-for-claude).
 - **Notifications** — scheduled email, Discord and text-message task summaries,
   **alarm reminders by text** (iMessage/SMS via the iMessage Gateway Mac app),
   and card-moved Discord pings.
@@ -205,6 +210,9 @@ is in [`.env.example`](.env.example). The ones that matter:
 | `BACKUP_CRON`, `BACKUP_RETENTION` | Optional | Pre-UI fallbacks; the real schedule/retention are set in **App Settings → Backups**. |
 | `UPDATE_CHECK` | Optional | Set to `off` to stop the release watcher from ever contacting GitHub (overrides the switch in **App Settings → Updates**). |
 | `UPDATE_CHECK_URL` | Optional | Read `package.json` / `CHANGELOG.md` from this base URL instead of GitHub (mirrors, testing). |
+| `MCP_ENABLED` | Optional | `false` turns off the MCP server for Claude (default on). |
+| `MCP_HOST_PORT` | Optional | Docker: the host port the MCP server is published on (default `8081`). Without Docker, `MCP_PORT` sets its port. |
+| `MCP_PUBLIC_URL` | Optional | The address your reverse proxy serves the MCP server on (e.g. `https://kandeck-mcp.example.com`); App Settings → API uses it for the copyable connector address. |
 
 Keep your `.env` **out of source control** (it's already gitignored).
 
@@ -599,6 +607,53 @@ Each task carries `boardName`, `columnName`, `subject`, `dueDate`, `dueInDays`,
 top-level `summary` and `today`.
 
 ---
+
+## MCP server for Claude
+
+KanDeck runs an [MCP](https://modelcontextprotocol.io) server so Claude can work
+with your boards just by asking: *"what's due today?"*, *"add 'buy furnace
+filter' to my Personal board"*, *"mark the dentist card done"*, *"file the Inbox
+items onto the right boards"*.
+
+It has its **own port, 8081**, which serves only `POST /mcp` and `GET /health`.
+The web app and the REST API aren't reachable there, so **8081 is the one port
+to publish to the internet**; keep 8080 inside your network.
+
+**Tools:** `list_boards`, `get_board`, `query_tasks` (due today / tomorrow /
+this week / overdue, by board, category or text), `search_cards`, `list_inbox`,
+`list_categories`, `add_task`, `update_task` (edit, move lanes or boards,
+archive), `complete_task`, `file_inbox_item`, `update_inbox_item`. **No tool
+deletes anything.** Boards and lanes can be given by name.
+
+**Connect:**
+
+1. App Settings → **API** → generate an API key (the MCP server uses it).
+2. Same tab, **MCP server for Claude** → **Copy** the connector address
+   (`https://<your MCP host>/mcp?key=<key>`). Set `MCP_PUBLIC_URL` so it shows
+   your proxy's address.
+3. **Claude (web, desktop, phone):** Settings → Connectors → *Add custom
+   connector* → paste the address.
+   **Claude Code:** `claude mcp add --transport http kandeck https://<your MCP host>/mcp --header "Authorization: Bearer <key>"`
+
+The key can be sent as `Authorization: Bearer <key>`, `X-API-Key: <key>`, or
+`?key=<key>` on the address (for clients that only take a URL). Your reverse
+proxy may log full addresses: prefer the header where you can, or turn off
+query-string logging for that host. 10 wrong keys from one address within 10
+minutes get `429` until the window passes; the real key still works.
+
+**Publishing it safely (e.g. Nginx Proxy Manager):**
+
+- Give it its own hostname (e.g. `kandeck-mcp.example.com`) pointing at
+  `http://<docker host>:8081`, with SSL (Let's Encrypt) and *Force SSL* on.
+- Allow only Anthropic's outbound IP ranges — the addresses Claude's MCP
+  connector calls come from. In NPM: *Access Lists* → new list → *Access* tab →
+  `allow 160.79.104.0/21`, `allow 153.61.208.0/20`, then `deny all`; attach
+  it to the MCP proxy host. Check
+  [Anthropic's IP addresses page](https://platform.claude.com/docs/en/api/ip-addresses)
+  (*Outbound IP addresses*) when you set this up — that list is authoritative.
+- Claude Code on your own machine connects from **your** IP, not Anthropic's:
+  add your home/office IP to the list too, or connect to it inside your network.
+- `MCP_ENABLED=false` turns the server off entirely.
 
 ## Notifications
 

@@ -551,6 +551,15 @@
               <span class="ai-test-status" id="apiKeyStatus"></span>
             </div>
             <p class="hint">Generating a new key takes effect immediately and <b>replaces</b> any existing key — external apps using the old one will need the new value. Anyone with this key has full API access to your boards, so treat it like a password.</p>
+
+            <h3 class="set-h3">MCP server for Claude</h3>
+            <p class="hint">Lets Claude read your boards, add and update cards, mark them done and file Inbox items, just by asking. It uses the API key above and runs on its own port, which serves nothing but <code>/mcp</code>, so that port is the one to publish through your reverse proxy. Nothing it offers deletes.</p>
+            <p class="hint" id="mcpState"></p>
+            <div class="apikey-row" id="mcpUrlRow" hidden>
+              <input id="mcpUrl" type="password" data-secret readonly aria-label="Claude connector address (contains the API key)" />
+              <button type="button" class="btn ghost" id="mcpUrlCopy" title="Copy connector address">Copy</button>
+            </div>
+            <p class="hint" id="mcpHow" hidden><b>Claude (web, desktop, phone):</b> Settings → Connectors → Add custom connector, and paste this address. It contains your API key: keep it private. <b>Claude Code:</b> <code>claude mcp add --transport http kandeck &lt;address without ?key=…&gt; --header "Authorization: Bearer &lt;key&gt;"</code>. See the README for proxy and firewall setup.</p>
           </section>
 
           <section class="tab-panel" data-tab="calendar">

@@ -4,6 +4,12 @@ All notable changes to KanDeck. Newest first. The in-app **What's new** window
 reads this file. Format: one `## <version> — <YYYY-MM-DD>` heading per release,
 followed by `- ` bullet points (`**bold**` and `` `code` `` are supported).
 
+## 3.3.0 — 2026-12-26
+
+- **MCP server for Claude**: connect Claude (web, desktop, phone or Claude Code) to KanDeck and just ask — "what's due today?", "add this to my Personal board", "mark it done", "file my Inbox". Tools: list boards, read a board, find tasks (due today / this week / overdue …), search, read the Inbox, add / change / complete tasks, file and edit Inbox items. Nothing it offers deletes.
+- It runs on its **own port (8081)** that serves only `/mcp`, so you can publish that one port to the internet and keep the web app private. Uses your API key; wrong keys are rate-limited.
+- App Settings → **API** shows whether it's running and has a **Copy** button for the Claude connector address. New settings: `MCP_ENABLED`, `MCP_HOST_PORT`, `MCP_PUBLIC_URL`. The README explains locking the port down to Anthropic's IP ranges in Nginx Proxy Manager.
+
 ## 3.2.0 — 2026-10-29
 
 - **Release watcher**: when a newer KanDeck is out, a slim bar appears across the very top — **KanDeck X is available!** with **See what's new** and **Dismiss**. It checks the version on GitHub's main branch when you sign in and every 3 hours.

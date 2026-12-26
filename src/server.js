@@ -19,6 +19,7 @@ import { startNotifications } from './services/notify.js';
 import { icsHandler } from './services/ics.js';
 import { runEmergencyReset } from './auth-reset.js';
 import { startUpdateWatcher } from './services/updates.js';
+import { startMcpServer } from './mcp/server.js';
 
 const app = express();
 const HSTS_HOST = (() => { try { return config.appUrl ? new URL(config.appUrl).hostname.toLowerCase() : ''; } catch { return ''; } })();
@@ -157,6 +158,7 @@ async function start() {
       `\n  🗂  KanDeck running → http://localhost:${config.port}` +
         `  (env: ${config.env})\n     data dir: ${config.dataDir}\n`
     );
+    startMcpServer();
   });
 }
 

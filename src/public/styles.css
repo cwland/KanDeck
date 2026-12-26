@@ -1581,3 +1581,6 @@ html.has-update-bar .modal-backdrop { top: var(--ub-h); }
 .wn-upcoming .wn-ver.old { opacity: .75; }
 .wn-howto { font-size: .86rem; background: var(--surface-2); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; }
 .wn-howto code { display: block; white-space: pre; margin-top: 6px; font-size: .82rem; }
+
+/* App settings → API: MCP section heading */
+.set-h3 { margin: 22px 0 4px; font-size: 1rem; font-weight: 700; }

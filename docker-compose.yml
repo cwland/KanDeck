@@ -11,6 +11,9 @@ services:
     restart: unless-stopped
     ports:
       - "8080:8080"
+      # MCP server for Claude — the one port to publish to the internet
+      # (it serves only /mcp). MCP_HOST_PORT in .env changes the host side.
+      - "${MCP_HOST_PORT:-8081}:8081"
     environment:
       NODE_ENV: production
       PORT: "8080"
@@ -39,6 +42,12 @@ services:
       # Release watcher (App Settings → Updates). "off" = never contact GitHub.
       UPDATE_CHECK: ${UPDATE_CHECK:-}
       UPDATE_CHECK_URL: ${UPDATE_CHECK_URL:-}
+      # MCP server for Claude (App Settings → API). Port inside the container
+      # stays 8081; MCP_ENABLED=false turns it off. MCP_PUBLIC_URL = the address
+      # your reverse proxy publishes it on (shown in the app for copying).
+      MCP_ENABLED: ${MCP_ENABLED:-true}
+      MCP_PORT: "8081"
+      MCP_PUBLIC_URL: ${MCP_PUBLIC_URL:-}
     volumes:
       # Host-side bind mount → survives rebuilds (spec: bind-mounted host dir).
       - ./data:/app/data

@@ -306,6 +306,14 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(ha, hb);
 }
 
+/** True if `key` matches the env API_KEY or the key stored in config.json. */
+export async function isValidApiKey(key) {
+  if (!key) return false;
+  if (config.apiKey && safeEqual(key, config.apiKey)) return true;
+  const stored = await getApiKey();
+  return !!(stored && safeEqual(key, stored));
+}
+
 /** Guard for JSON API routes — accepts session cookie OR API key.
  *  Key may arrive as `Authorization: Bearer <key>` or `X-API-Key: <key>`, and
  *  is matched against the env API_KEY and/or the key stored in config.json. */

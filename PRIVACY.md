@@ -68,7 +68,11 @@ no outbound requests at all beyond serving the app to your own browser.
   bcrypt‑hashed; revocable JWT httpOnly cookie session), or optionally a
   passkey you add under App Settings → Account, or OAuth / OpenID Connect
   through an identity provider you configure (App Settings → Sign-in).
-- The REST API additionally accepts an API key you generate.
+- The REST API additionally accepts an API key you generate. The optional
+  **MCP server for Claude** (its own port, on by default) accepts the same key;
+  when you connect Claude to it, the board data Claude asks for is sent to
+  Anthropic as part of your Claude conversation, under Anthropic's privacy
+  policy. KanDeck itself makes no outbound requests for it.
 - **Calendar feeds** (optional, per board and one app-wide, all off by
   default) are the one exception to login: calendar apps can't sign in, so
   anyone holding a feed link can read the card titles, due dates, lane,

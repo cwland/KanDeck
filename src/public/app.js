@@ -1608,18 +1608,45 @@
   // ---- API key tab (managed live, independent of the Save button) ----
   async function loadApiKey() {
     try {
-      const { apiKey } = await api('/apikey');
+      const { apiKey, mcp } = await api('/apikey');
       $('#apiKeyField').value = apiKey || '';
       $('#apiKeyStatus').textContent = apiKey ? '' : '';
       $('#apiKeyStatus').className = 'ai-test-status';
+      mcpInfo = mcp || null;
+      renderMcpInfo();
     } catch {}
   }
+  // MCP section: status, and the connector address (base + ?key=).
+  let mcpInfo = null;
+  function mcpBase() {
+    if (!mcpInfo) return '';
+    if (mcpInfo.publicUrl) return /\/mcp$/.test(mcpInfo.publicUrl) ? mcpInfo.publicUrl : mcpInfo.publicUrl + '/mcp';
+    return `${location.protocol}//${location.hostname}:${mcpInfo.port}/mcp`;
+  }
+  function renderMcpInfo() {
+    const st = $('#mcpState'), key = $('#apiKeyField').value;
+    const on = !!(mcpInfo && mcpInfo.enabled);
+    $('#mcpUrlRow').hidden = !on || !key;
+    $('#mcpHow').hidden = !on || !key;
+    if (!mcpInfo) { st.textContent = ''; return; }
+    if (!on) { st.innerHTML = '⚪ <b>Off</b> on this server (<code>MCP_ENABLED=false</code>).'; return; }
+    st.innerHTML = `🟢 <b>Running</b> on port <code>${mcpInfo.port}</code>` +
+      (mcpInfo.publicUrl ? ` · public address <code>${esc(mcpBase())}</code>` : ' · set <code>MCP_PUBLIC_URL</code> to your proxy address (e.g. <code>https://kandeck-mcp.example.com</code>) so the address below uses it.') +
+      (key ? '' : '<br>Generate an API key above to connect Claude.');
+    $('#mcpUrl').value = key ? `${mcpBase()}?key=${encodeURIComponent(key)}` : '';
+  }
+  $('#mcpUrlCopy').onclick = async () => {
+    const v = $('#mcpUrl').value; if (!v) return;
+    try { await navigator.clipboard.writeText(v); toast('Connector address copied'); }
+    catch { $('#mcpUrl').type = 'text'; $('#mcpUrl').select(); }
+  };
   $('#apiKeyGen').onclick = async () => {
     if ($('#apiKeyField').value && !confirm('Generate a new API key?\n\nThis replaces the current key — any app using the old one will stop working until updated.')) return;
     const st = $('#apiKeyStatus');
     try {
       const { apiKey } = await api('/apikey', { method: 'POST' });
       $('#apiKeyField').value = apiKey;
+      renderMcpInfo();
       st.textContent = '✓ New key generated'; st.className = 'ai-test-status ok';
     } catch { st.textContent = '✗ Could not generate key'; st.className = 'ai-test-status err'; }
   };
@@ -1630,6 +1657,7 @@
     try {
       await api('/apikey', { method: 'DELETE' });
       $('#apiKeyField').value = '';
+      renderMcpInfo();
       st.textContent = 'Key removed'; st.className = 'ai-test-status';
     } catch { st.textContent = '✗ Could not remove key'; st.className = 'ai-test-status err'; }
   };
