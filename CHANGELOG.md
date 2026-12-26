@@ -4,6 +4,11 @@ All notable changes to KanDeck. Newest first. The in-app **What's new** window
 reads this file. Format: one `## <version> — <YYYY-MM-DD>` heading per release,
 followed by `- ` bullet points (`**bold**` and `` `code` `` are supported).
 
+## 3.4.1 — 2026-12-26
+
+- **Deleting a card no longer jumps the lane back to the top.** The card shrinks away in place and the cards below slide up (instantly with Reduce Motion on). Same for archiving a card and for deleting from the card's side panel.
+- Scroll positions are now kept whenever the board refreshes — including live updates when something else (an automation, the MCP server, another browser) changes a card.
+
 ## 3.4.0 — 2026-12-26
 
 - **All calendar feeds on one page**: App Settings → Calendar now has a **Board feeds** table under the all-boards feed, with one row per board. Turn each board's feed on or off, choose descriptions / done tasks, click the 🔗 link icon to copy its address ("Link copied"), or **Reset** it for a new link. No more opening each board's settings one at a time.

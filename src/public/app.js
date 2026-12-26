@@ -439,8 +439,14 @@
     m.querySelector('[data-act="archive"]').onclick = async () => {
       const archive = !card.archived;
       closeCardActionMenu();
-      try { await api(`/tasks/${card.id}`, { method: 'PUT', body: { archived: archive } }); toast(archive ? 'Card archived' : 'Card unarchived'); }
-      catch (e) { toast('Failed: ' + (e.message || 'error')); }
+      try {
+        await api(`/tasks/${card.id}`, { method: 'PUT', body: { archived: archive } });
+        toast(archive ? 'Card archived' : 'Card unarchived');
+        // Archived cards are hidden (except in the done lane with "Show archived" on).
+        const li = $(`#board .card[data-id="${CSS.escape(card.id)}"]`);
+        const inDone = li && li.closest('.column') && li.closest('.column').dataset.id === doneColId();
+        if (archive && li && !(inDone && showArchivedDone(state.boardId))) { await removeCardInPlace(card.id); return; }
+      } catch (e) { toast('Failed: ' + (e.message || 'error')); }
       refresh();
     };
     const del = m.querySelector('[data-act="delete"]');
@@ -450,9 +456,11 @@
         return;
       }
       closeCardActionMenu();
-      try { await api(`/boards/${state.boardId}/cards/${card.id}`, { method: 'DELETE' }); toast('Card deleted'); }
-      catch (e) { toast('Delete failed: ' + (e.message || 'error')); }
-      refresh();
+      try {
+        await api(`/boards/${state.boardId}/cards/${card.id}`, { method: 'DELETE' });
+        toast('Card deleted');
+        await removeCardInPlace(card.id);
+      } catch (e) { toast('Delete failed: ' + (e.message || 'error')); refresh(); }
     };
     setTimeout(() => {
       document.addEventListener('pointerdown', onCardMenuOutside, true);
@@ -465,8 +473,67 @@
 
   function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h << 5) - h + s.charCodeAt(i) | 0; return h; }
 
+  // Scroll positions survive a rebuild (delete, archive, live updates), so a
+  // lane never jumps back to the top.
+  function captureScroll() {
+    const board = $('#board');
+    const lanes = {};
+    $$('#board .column').forEach((col) => {
+      const ul = $('.cards', col);
+      lanes[col.dataset.id] = { col: col.scrollTop, ul: ul ? ul.scrollTop : 0 };
+    });
+    return { lanes, bl: board.scrollLeft, bt: board.scrollTop, wx: window.scrollX, wy: window.scrollY };
+  }
+  function restoreScroll(sv) {
+    if (!sv) return;
+    const board = $('#board');
+    $$('#board .column').forEach((col) => {
+      const v = sv.lanes[col.dataset.id]; if (!v) return;
+      col.scrollTop = v.col;
+      const ul = $('.cards', col); if (ul) ul.scrollTop = v.ul;
+    });
+    board.scrollLeft = sv.bl; board.scrollTop = sv.bt;
+    if (window.scrollX !== sv.wx || window.scrollY !== sv.wy) window.scrollTo(sv.wx, sv.wy);
+  }
+  const reduceMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } };
+  /** Shrink a card away in place so the cards below slide up, then remove it. */
+  function collapseCardEl(li) {
+    return new Promise((done) => {
+      if (!li || !li.isConnected) return done();
+      if (reduceMotion()) { li.remove(); return done(); }
+      const ul = li.parentElement;
+      const gap = parseFloat(getComputedStyle(ul).rowGap) || 0;
+      const h = li.getBoundingClientRect().height;
+      li.style.height = h + 'px'; li.style.overflow = 'hidden'; li.style.pointerEvents = 'none';
+      li.style.boxSizing = 'border-box';
+      void li.offsetHeight; // start from the measured height
+      li.style.transition = 'height .22s ease, opacity .18s ease, margin .22s ease, padding .22s ease, transform .18s ease';
+      li.style.opacity = '0'; li.style.transform = 'scale(.97)';
+      li.style.height = '0px'; li.style.paddingTop = '0px'; li.style.paddingBottom = '0px';
+      li.style.marginBottom = (-gap) + 'px';
+      let finished = false;
+      const end = () => { if (finished) return; finished = true; li.remove(); done(); };
+      li.addEventListener('transitionend', (e) => { if (e.propertyName === 'height') end(); });
+      setTimeout(end, 400); // in case transitionend never fires
+    });
+  }
+  /** Take a card out of the current board in place: no rebuild, no scroll jump. */
+  async function removeCardInPlace(cardId) {
+    const li = $(`#board .card[data-id="${CSS.escape(cardId)}"]`);
+    const colEl = li && li.closest('.column');
+    if (state.board) state.board.columns.forEach((c) => { c.cards = c.cards.filter((k) => k.id !== cardId); });
+    await collapseCardEl(li);
+    if (colEl) {
+      const col = state.board && state.board.columns.find((c) => c.id === colEl.dataset.id);
+      const cnt = $('.col-count', colEl);
+      if (col && cnt) cnt.textContent = col.cards.filter((c) => !c.archived && cardMatchesSearch(c)).length;
+    }
+    renderStatus(); renderSummary();
+  }
+
   function renderBoard() {
     const board = $('#board');
+    const savedScroll = board.children.length ? captureScroll() : null;
     board.innerHTML = '';
     state.listView = boardViewFor(state.boardId) === 'list';
     board.classList.toggle('list-view', state.listView);
@@ -522,6 +589,7 @@
       makeSortable(ul);
       board.appendChild(wrap);
     });
+    restoreScroll(savedScroll);
     renderStatus();
     renderSummary();
   }
@@ -791,8 +859,10 @@
       cardModal.hidden = true; loadInbox(); return;
     }
     if (!confirm('Delete this card?')) return;
-    await api(`/boards/${state.boardId}/cards/${state.editingCardId}`, { method: 'DELETE' });
-    cardModal.hidden = true; refresh();
+    const id = state.editingCardId;
+    await api(`/boards/${state.boardId}/cards/${id}`, { method: 'DELETE' });
+    cardModal.hidden = true; toast('Card deleted');
+    await removeCardInPlace(id);
   };
   $('#cardArchive').onclick = async () => {
     const archive = !state.editingCardArchived;
