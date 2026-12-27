@@ -23,9 +23,15 @@ env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository_owner }}/kandeck
 
+# A newer push to the same branch/tag cancels an older build still running.
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20   # a stuck build fails instead of hanging for hours
     permissions:
       contents: read
       packages: write     # needed to push to ghcr.io
