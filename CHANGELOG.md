@@ -4,6 +4,10 @@ All notable changes to KanDeck. Newest first. The in-app **What's new** window
 reads this file. Format: one `## <version> — <YYYY-MM-DD>` heading per release,
 followed by `- ` bullet points (`**bold**` and `` `code` `` are supported).
 
+## 3.5.1 — 2026-12-26
+
+- **Priority on the title line**: a card's category pill (Low / Medium / High / Urgent) now sits on the same line as its title, at the top right with the due date under it, instead of on its own row below. Reminders, links and tags stay in the row underneath. All levels, Low included, show the same way.
+
 ## 3.5.0 — 2026-12-26
 
 - **MCP server settings page**: App Settings → **MCP server** (moved out of the API tab). A switch turns it on or off — **off by default** for new installs — and when it's on you get the connection address and checkboxes for exactly what connected apps may do: *Read*, *Add & change* and *Delete*, with presets *Read only*, *Read & change* and *Everything*.

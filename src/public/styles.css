@@ -1631,3 +1631,9 @@ html[data-theme='dark'] .mcp-group.danger legend { color: #f2a1a4; }
 .mcp-perm > span { display: flex; flex-direction: column; gap: 1px; }
 .mcp-perm-name { font-size: .95rem; }
 .mcp-perm-hint { font-size: .8rem; color: var(--text-dim); }
+
+/* Card tile: priority + due date share the title line, right-aligned */
+.card-top-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+.card-top-meta .card-prio { font-size: .74rem; padding: 2px 9px; line-height: 1.35; }
+.card-top { align-items: flex-start; }
+.card-top-meta { margin-top: 1px; }

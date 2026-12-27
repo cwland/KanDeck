@@ -274,10 +274,12 @@
 
     const cf = cardFields();
     let badges = '';
+    // Priority sits on the title line (with the due date), not in the badge row below.
+    let prioPill = '';
     if (cf.priority && card.priority && card.priority !== 'none') {
       const pc = priColor(card.priority) || '#868e96';
       const tc = priText(card.priority) || textOn(pc);
-      badges += `<span class="badge" style="background:${pc};color:${tc}">${esc(priName(card.priority))}</span>`;
+      prioPill = `<span class="badge card-prio" style="background:${pc};color:${tc}" title="Category: ${esc(priName(card.priority))}">${esc(priName(card.priority))}</span>`;
     }
     const top = cardTopDate(card, inDoneLane);
     if (card.archived) badges += `<span class="badge archived-badge" title="${card.autoArchived ? 'Auto-archived' : 'Archived'}${card.archivedAt ? ' ' + esc(new Date(card.archivedAt).toLocaleDateString()) : ''}">Archived</span>`;
@@ -294,7 +296,8 @@
     if (state.listView) return renderListRow(card, li, top);
     li.innerHTML =
       `<div class="card-main">` +
-      `<div class="card-top"><div class="card-title">${esc(card.subject)}</div>${top.html}</div>` +
+      `<div class="card-top"><div class="card-title">${esc(card.subject)}</div>` +
+      ((prioPill || top.html) ? `<div class="card-top-meta">${prioPill}${top.html}</div>` : '') + `</div>` +
       (badges ? `<div class="card-badges">${badges}</div>` : '') +
       `</div>` +
       `<button class="card-check" title="Mark complete"><span class="chk">✓</span></button>` +
